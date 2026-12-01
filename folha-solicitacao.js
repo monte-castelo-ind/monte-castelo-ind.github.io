@@ -63,7 +63,8 @@
     return '<div class="sc-folha'+(opts.sombra?' sc-sombra':'')+'">'
       +'<div class="f-cab">'+(logo?'<img class="f-logo" src="'+logo+'" alt="Monte Castelo">':'<b style="font-size:18px">MONTE CASTELO</b>')
       +  '<div class="f-emp"><b>PANIFICADORA MONTE CASTELO LTDA</b><br>AV RODRIGUES DA FONSECA 1840<br>VILA NOVA - PORTO ALEGRE<br>CNPJ 01.052.266/0001-40</div></div>'
-      +'<div class="f-tit">SOLICITAÇÃO DE EQUIPAMENTO — COMODATO</div>'
+      /* manutenção externa sai como Ordem de Serviço; remessa/retorno segue como solicitação */
+      +'<div class="f-tit">'+(s.categoria==='externa' ? 'ORDEM DE SERVIÇO — MANUTENÇÃO EXTERNA' : 'SOLICITAÇÃO DE EQUIPAMENTO — COMODATO')+'</div>'
       +'<table class="f-meta"><tr><td><b>Data da solicitação:</b> '+dh(s.criadoEm)+'</td><td><b>Solicitante:</b> '+esc(s.solicitadoNome||s.solicitadoPor||'')+'</td></tr>'
       +  '<tr><td><b>Entrega programada:</b> '+dataBR(s.dataProgramada)+'</td><td><span class="f-selo" style="color:'+selo[1]+'">'+selo[0]+'</span></td></tr>'+linhaAut(s)+'</table>'
       +'<div class="f-sec">DADOS DO CLIENTE</div>'
