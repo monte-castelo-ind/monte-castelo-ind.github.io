@@ -14,14 +14,34 @@
      MCPedidos.configurar({ lista:fn, podeGerir:fn, eu:fn, ver:fn(id), editar:fn(id), podeEditar:fn(x),
        excluir:fn(id), podeExcluir:fn(x), gravarOrdem:fn([{id,prioridade}])→Promise, novo:fn(cat), aviso:fn(msg,erro) });
      MCPedidos.render(elemento, 'remessa'|'externa');   // a cada mudança dos dados
-     MCPedidos.contar(lista, cat)                        // pedidos em aberto (para o menu) */
+     MCPedidos.contar(lista, cat)                        // pedidos em aberto (para o menu)
+     MCPedidos.base(mapa)   // (v4) base de clientes do ERP { chave:{ c:cidade, r:rota } }, a mesma
+                            // logClientesMapa: liga o filtro "Regiões" (pela rota do cliente) */
 (function(){
   if(window.MCPedidos) return;
   var CSS=[
     '.mcp-tools{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:10px}',
     /* !important: cada app tem estilo próprio para select/input/td (o Comodato estica o select a 100%); aqui vale o da lista */
-    '.mcp-tools select,.mcp-tools input{width:auto!important;min-width:150px!important;max-width:none!important;flex:0 0 auto!important;height:38px!important;padding:0 12px!important;margin:0!important;border-radius:9px!important;border:1px solid var(--border,#333)!important;background:var(--card,#1b1b1f)!important;color:var(--text,#eee)!important;font:inherit;font-size:13.5px!important;box-sizing:border-box}',
-    '.mcp-tools input{flex:1 1 240px!important}',
+    '.mcp-tools>select,.mcp-tools>input{width:auto!important;min-width:150px!important;max-width:none!important;flex:0 0 auto!important;height:38px!important;padding:0 12px!important;margin:0!important;border-radius:9px!important;border:1px solid var(--border,#333)!important;background:var(--card,#1b1b1f)!important;color:var(--text,#eee)!important;font:inherit;font-size:13.5px!important;box-sizing:border-box}',
+    '.mcp-tools>input{flex:1 1 240px!important}',
+    /* filtro Regiões: botão + janelinha com busca, caixinhas (pode marcar várias), Limpar e Fechar */
+    '.mcp-reg{position:relative;flex:0 0 auto}',
+    '.mcp-reg-btn{height:38px;padding:0 13px;border-radius:9px;border:1px solid var(--border,#333);background:var(--card,#1b1b1f);color:var(--text,#eee);font:inherit;font-size:13.5px;cursor:pointer;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}',
+    '.mcp-reg-btn.on{border-color:var(--primary,#e23b3b);color:var(--primary,#e23b3b);font-weight:700}',
+    '.mcp-reg-btn:disabled{opacity:.5;cursor:default}',
+    '.mcp-reg-pan{display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:60;width:300px;max-width:86vw;background:var(--card,#1b1b1f);border:1px solid var(--border,#333);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.45);padding:10px}',
+    '.mcp-reg.open .mcp-reg-pan{display:block}',
+    '.mcp-reg-q{width:100%!important;box-sizing:border-box;height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--border,#333);background:var(--card-2,#232328);color:var(--text,#eee);font:inherit;font-size:13.5px;margin:0 0 8px}',
+    '.mcp-reg-l{max-height:300px;overflow:auto}',
+    '.mcp-reg-it{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:8px;cursor:pointer;font-size:13.5px;font-weight:600;color:var(--text,#eee);text-transform:uppercase}',
+    '.mcp-reg-it:hover{background:var(--card-2,#232328)}',
+    '.mcp-reg-it input{width:16px;height:16px;margin:0;flex:0 0 auto;accent-color:var(--primary,#e23b3b);cursor:pointer}',
+    '.mcp-reg-it span{flex:1;min-width:0}',
+    '.mcp-reg-it small{font-size:12px;font-weight:600;color:var(--muted,#999);text-transform:none}',
+    '.mcp-reg-pe{display:flex;gap:6px;border-top:1px solid var(--border,#333);padding-top:8px;margin-top:6px}',
+    '.mcp-reg-pe button{flex:1;height:34px;border-radius:9px;border:1px solid var(--border,#333);background:var(--card-2,#232328);color:var(--text,#eee);font:inherit;font-size:13px;font-weight:600;cursor:pointer}',
+    '.mcp-reg-vz{padding:10px 6px;font-size:13px;color:var(--muted,#999)}',
+    '.mcp-regtag{display:inline-block;margin-top:3px;font-size:10.5px;font-weight:700;letter-spacing:.03em;color:var(--muted,#999);border:1px solid var(--border,#333);border-radius:20px;padding:0 7px}',
     '.mcp-tools .mcp-novo{margin-left:auto;height:38px;padding:0 16px;border-radius:9px;border:none;background:var(--primary,#e23b3b);color:#fff;font:inherit;font-weight:700;font-size:13px;cursor:pointer}',
     '.mcp-dica{font-size:12px;color:var(--muted,#999);margin:0 0 10px;min-height:2px}',
     /* sem altura máxima: a lista segue a rolagem da página (uma barra só) */
@@ -72,7 +92,62 @@
   var ST={ autorizacao:['Aguardando autorização','#d97706'], aberta:['Aberta','#f59e0b'], separacao:['Em separação','#3b82f6'],
            entregue:['Entregue','#10b981'], cancelada:['Cancelada','#6b7280'], recusada:['Recusada pela diretoria','#ef4444'] };
   var ABERTOS=['autorizacao','aberta','separacao'];
-  var OP={}, EST={ remessa:{ f:'abertas', q:'' }, externa:{ f:'abertas', q:'' } }, ULT={};
+  var OP={}, EST={ remessa:{ f:'abertas', q:'', reg:{}, rq:'' }, externa:{ f:'abertas', q:'', reg:{}, rq:'' } }, ULT={};
+
+  /* ---------- Regiões (v4) ----------
+     A região é a ROTA do cliente na base do ERP (logClientesMapa, campo r, a mesma
+     das Rotas da Gestão). Pedido de cliente que não está na base (cliente novo,
+     nome digitado) pega a rota mais comum da cidade dele; sem cidade: "SEM ROTA". */
+  var SEM='SEM ROTA', BASE=null, CIDROTA={};
+  function limpaRota(t){ return String(t||'').replace(/\s+/g,' ').trim().toUpperCase(); }
+  function base(m){
+    BASE=m||{}; CIDROTA={};
+    var cont={};
+    Object.keys(BASE).forEach(function(k){ var e=BASE[k]||{}, c=norm(e.c), r=limpaRota(e.r); if(!c||!r) return;
+      var x=cont[c]||(cont[c]={}); x[r]=(x[r]||0)+1; });
+    Object.keys(cont).forEach(function(c){ var m=cont[c], melhor='', n=0; Object.keys(m).forEach(function(r){ if(m[r]>n){ n=m[r]; melhor=r; } }); CIDROTA[c]=melhor; });
+    Object.keys(ULT).forEach(redesenhar);
+  }
+  /* cidade do pedido: o campo cidade, a do cliente na base, ou um pedaço do endereço que seja
+     cidade conhecida ("… · Restinga · PORTO ALEGRE", "… · IMBE/RS · 95625-000") */
+  function cidadesDe(x){
+    var l=[]; if(x && x.cidade) l.push(x.cidade);
+    var e=BASE && x && x.clienteId ? BASE[x.clienteId] : null; if(e && e.c) l.push(e.c);
+    String((x&&x.endereco)||'').split('·').reverse().forEach(function(t){ t=t.trim().replace(/\s*\/\s*[A-Za-z]{2}$/,''); if(t) l.push(t); });
+    return l;
+  }
+  function regiao(x){
+    if(!BASE) return '';
+    var e=x && x.clienteId ? BASE[x.clienteId] : null, r=e ? limpaRota(e.r) : '';
+    if(!r){ var cs=cidadesDe(x); for(var i=0;i<cs.length && !r;i++){ r=CIDROTA[norm(cs[i])]||''; } }
+    return r || SEM;
+  }
+  function regSel(cat){ return Object.keys(EST[cat].reg).filter(function(k){ return EST[cat].reg[k]; }); }
+  function regRotulo(cat){
+    if(!BASE) return 'Regiões: carregando…';
+    var s=regSel(cat);
+    if(!s.length) return 'Regiões: todas ▾';
+    return 'Regiões: '+(s.length<=2 ? s.map(function(r){ return r.charAt(0)+r.slice(1).toLowerCase(); }).join(', ') : s.length+' escolhidas')+' ▾';
+  }
+  /* a lista da janelinha: as regiões que aparecem nos pedidos da tela (com a situação e a busca
+     escolhidas), cada uma com quantos pedidos tem; as marcadas ficam em cima */
+  var BASEVIS={};
+  function pintaReg(cat){
+    var el=ULT[cat]; if(!el) return;
+    var lb=el.querySelector('.mcp-reg-l'); if(!lb) return;
+    var cont={}; (BASEVIS[cat]||[]).forEach(function(x){ var r=regiao(x); cont[r]=(cont[r]||0)+1; });
+    regSel(cat).forEach(function(r){ if(!(r in cont)) cont[r]=0; });
+    var q=norm(EST[cat].rq), sel=EST[cat].reg;
+    var nomes=Object.keys(cont).filter(function(r){ return !q || norm(r).indexOf(q)>=0; })
+      .sort(function(a,b){ return (b===SEM?-1:0)-(a===SEM?-1:0) || (sel[b]?1:0)-(sel[a]?1:0) || cont[b]-cont[a] || a.localeCompare(b,'pt-BR'); });
+    lb.innerHTML=nomes.length ? nomes.map(function(r){
+        return '<label class="mcp-reg-it"><input type="checkbox"'+(sel[r]?' checked':'')+' onchange="MCPedidos._regMarca(\''+cat+'\',this.getAttribute(\'data-r\'),this.checked)" data-r="'+esc(r)+'">'
+          +'<span>'+esc(r)+'</span><small>'+cont[r]+(cont[r]===1?' pedido':' pedidos')+'</small></label>'; }).join('')
+      : '<div class="mcp-reg-vz">'+(q?'Nenhuma região com esse nome.':'Nenhum pedido nesta lista.')+'</div>';
+  }
+  document.addEventListener('click', function(e){
+    [].forEach.call(document.querySelectorAll('.mcp-reg.open'), function(w){ if(!w.contains(e.target)) w.classList.remove('open'); });
+  });
 
   function esc(t){ return String(t==null?'':t).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function norm(t){ return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim(); }
@@ -121,7 +196,8 @@
       +'<td class="mcp-nw" onclick="event.stopPropagation()">'+pr+'</td>'
       +'<td class="mcp-nw">'+(d?'<b>'+d.toLocaleDateString('pt-BR')+'</b><div class="mcp-sub">'+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'</div>':mut)+'</td>'
       +'<td class="mcp-nw">'+ent+'</td>'
-      +'<td class="mcp-cli"><span class="mcp-nome">'+esc(x.cliente||'')+'</span>'+(x.clienteNovo?'<span class="mcp-novo-tag">cliente novo</span>':'')+sub(x.endereco||x.cidade)+'</td>'
+      +'<td class="mcp-cli"><span class="mcp-nome">'+esc(x.cliente||'')+'</span>'+(x.clienteNovo?'<span class="mcp-novo-tag">cliente novo</span>':'')+sub(x.endereco||x.cidade)
+      +(BASE?'<span class="mcp-regtag" title="Região (rota do cliente)">'+esc(regiao(x))+'</span>':'')+'</td>'
       +'<td>'+eq+'</td>'
       +'<td class="mcp-r"><b>'+(x.quantidade||1)+'</b></td>'
       +'<td>'+(x.patrimonio?esc(x.patrimonio):mut)+'</td>'
@@ -141,6 +217,10 @@
       el.innerHTML='<div class="mcp-tools">'
         +'<select onchange="MCPedidos._filtro(\''+cat+'\',this.value)">'
         +[['abertas','Em aberto'],['','Todos'],['fechadas','Encerrados']].map(function(o){ return '<option value="'+o[0]+'"'+(st.f===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>'
+        +'<span class="mcp-reg"><button type="button" class="mcp-reg-btn" onclick="MCPedidos._regAbre(\''+cat+'\',event)"></button>'
+        +'<div class="mcp-reg-pan" onclick="event.stopPropagation()"><input type="search" class="mcp-reg-q" placeholder="buscar região…" oninput="MCPedidos._regBusca(\''+cat+'\',this.value)">'
+        +'<div class="mcp-reg-l"></div><div class="mcp-reg-pe"><button type="button" onclick="MCPedidos._regLimpa(\''+cat+'\')">Limpar</button>'
+        +'<button type="button" onclick="MCPedidos._regFecha()">Fechar</button></div></div></span>'
         +'<input type="search" placeholder="Buscar cliente, equipamento, patrimônio, quem pediu…" value="'+esc(st.q)+'" oninput="MCPedidos._busca(\''+cat+'\',this.value)">'
         +(OP.novo?'<button class="mcp-novo" onclick="MCPedidos._novo(\''+cat+'\')">'+CAT[cat].novo+'</button>':'')
         +'</div><div class="mcp-dica"></div><div class="mcp-lista"></div>';
@@ -152,12 +232,20 @@
     var pos={}; ab.forEach(function(x,i){ pos[x.id]=i+1; });
     var l=st.f==='abertas'?ab:(st.f==='fechadas'?fe:ab.concat(fe));
     var q=norm(st.q).split(' ').filter(Boolean), buscando=q.length>0;
-    if(buscando) l=l.filter(function(x){ var t=norm([x.cliente,x.cidade,x.endereco,itensTxt(x),x.patrimonio,x.solicitadoNome,x.obs].join(' ')); return q.every(function(w){ return t.indexOf(w)>=0; }); });
+    if(buscando) l=l.filter(function(x){ var t=norm([x.cliente,x.cidade,x.endereco,itensTxt(x),x.patrimonio,x.solicitadoNome,x.obs,regiao(x)].join(' ')); return q.every(function(w){ return t.indexOf(w)>=0; }); });
+    /* Regiões: pode marcar várias (soma as marcadas). A contagem de cada uma considera a situação e a busca. */
+    BASEVIS[cat]=l;
+    var rs=regSel(cat), filtraReg=!!(BASE && rs.length);
+    if(filtraReg){ var rm={}; rs.forEach(function(r){ rm[r]=1; }); l=l.filter(function(x){ return rm[regiao(x)]; }); }
+    var rb=el.querySelector('.mcp-reg-btn');
+    if(rb){ rb.textContent=regRotulo(cat); rb.disabled=!BASE; rb.classList.toggle('on', filtraReg);
+      rb.title=BASE?'Filtrar pela região (rota do cliente no ERP); dá para marcar várias':'A base de clientes do ERP ainda não carregou (ou sua conta não tem acesso a ela)'; }
+    if(el.querySelector('.mcp-reg.open')) pintaReg(cat);
     el.querySelector('.mcp-dica').innerHTML=(gere && st.f!=='fechadas' && ab.length>1)
       ? (buscando?'Com a busca ligada não dá para arrastar — limpe a busca para mudar a prioridade.':'Arraste pela alça <b>⋮⋮</b> para mudar a prioridade: o de cima é o nº 1.')
       : (ab.length?ab.length+' em aberto, na ordem de prioridade.':'');
     var box=el.querySelector('.mcp-lista');
-    if(!l.length){ box.innerHTML='<div class="mcp-wrap"><div class="mcp-vazio">'+(buscando?'Nada com essa busca.':(st.f==='fechadas'?'Nenhum pedido encerrado.':'Nenhum pedido em aberto.'))+'</div></div>'; return; }
+    if(!l.length){ box.innerHTML='<div class="mcp-wrap"><div class="mcp-vazio">'+(filtraReg?'Nenhum pedido nas regiões escolhidas.':buscando?'Nada com essa busca.':(st.f==='fechadas'?'Nenhum pedido encerrado.':'Nenhum pedido em aberto.'))+'</div></div>'; return; }
     var arrasta=gere && !buscando && !!OP.gravarOrdem;
     box.innerHTML='<div class="mcp-wrap"><table class="mcp-tab"><thead><tr>'
       +'<th style="width:64px">Prior.</th><th>Data da solicitação</th><th>Data programada</th><th>Cliente</th><th>Equipamento</th>'
@@ -222,15 +310,22 @@
   }
 
   window.MCPedidos={
-    versao:1, CAT:CAT, SERV:SERV, ST:ST, ABERTOS:ABERTOS,
+    versao:4, CAT:CAT, SERV:SERV, ST:ST, ABERTOS:ABERTOS,
     configurar:function(o){ OP=o||{}; },
     categoria:categoria, aberto:aberto, ordem:ordem, abertos:abertos, contar:contar, posicoes:posicoes,
-    itens:itens, itensTxt:itensTxt, pill:pill, render:render, redesenhar:redesenhar, reordenar:reordenar, mover:mover,
+    itens:itens, itensTxt:itensTxt, pill:pill, render:render, base:base, regiao:regiao, redesenhar:redesenhar, reordenar:reordenar, mover:mover,
     /* usados pelo HTML da lista */
     _pega:function(){ pegou=true; }, _ini:ini, _sobre:sobre, _sai:sai, _fim:fim, _solta:solta,
     _ver:function(id){ chama('ver', id); }, _editar:function(id){ chama('editar', id); }, _excluir:function(id){ chama('excluir', id); },
     _novo:function(cat){ chama('novo', cat); },
     _filtro:function(cat,v){ EST[cat].f=v; redesenhar(cat); },
-    _busca:function(cat,v){ EST[cat].q=v; redesenhar(cat); }
+    _busca:function(cat,v){ EST[cat].q=v; redesenhar(cat); },
+    _regAbre:function(cat,ev){ if(ev) ev.stopPropagation(); var el=ULT[cat]; if(!el||!BASE) return; var w=el.querySelector('.mcp-reg');
+      var abre=!w.classList.contains('open'); w.classList.toggle('open', abre);
+      if(abre){ pintaReg(cat); var qi=w.querySelector('.mcp-reg-q'); if(qi){ qi.value=EST[cat].rq; qi.focus(); } } },
+    _regMarca:function(cat,r,on){ EST[cat].reg[r]=!!on; if(!on) delete EST[cat].reg[r]; redesenhar(cat); },
+    _regBusca:function(cat,v){ EST[cat].rq=v; pintaReg(cat); },
+    _regLimpa:function(cat){ EST[cat].reg={}; EST[cat].rq=''; var el=ULT[cat], qi=el&&el.querySelector('.mcp-reg-q'); if(qi) qi.value=''; redesenhar(cat); },
+    _regFecha:function(){ [].forEach.call(document.querySelectorAll('.mcp-reg.open'), function(w){ w.classList.remove('open'); }); }
   };
 })();
