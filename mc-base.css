@@ -28,8 +28,11 @@
 
 /* ---------- escuro (padrão) ---------- */
 [data-mc]{
-  --bg:#0f0f11 !important; --sidebar:#151517 !important; --card:#19191c !important; --card-2:#222226 !important;
-  --campo:#121214 !important; --border:#2a2a2f !important; --text:#f1f1f3 !important; --muted:#8d8d95 !important;
+  /* dez/2026: o card tinha só 10 pontos de diferença para o fundo e sumia no
+     celular, na rua, com o brilho baixo. Subimos o card, a borda e o cinza dos
+     textos de apoio um tom, sem clarear o fundo da página. */
+  --bg:#0f0f11 !important; --sidebar:#151517 !important; --card:#202024 !important; --card-2:#2a2a30 !important;
+  --campo:#121214 !important; --border:#33333b !important; --text:#f1f1f3 !important; --muted:#9b9ba5 !important;
   --track:rgba(255,255,255,.07) !important;
   /* situação: âmbar = aberto/pendente · azul = em andamento · verde = concluído · vermelho = atrasado/recusado */
   --amber:#e8b33f !important; --green:#3fbf86 !important; --red:#f0605a !important; --blue:#5aa9ff !important; --purple:#a78bfa !important;
