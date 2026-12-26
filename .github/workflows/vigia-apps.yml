@@ -1,0 +1,108 @@
+#  Vigia dos apps  ·  Monte Castelo
+#
+#  Para que serve: todo app se chama index.html e todos se parecem. Em
+#  26/12/2026 o ProduLog foi publicado por engano no repositorio da Logistica e
+#  o app da frota ficou fora do ar sem ninguem perceber. Este vigia abre os doze
+#  apps pelo endereco publico, de 15 em 15 minutos, e confere se cada endereco
+#  esta servindo o app certo. Se algum estiver trocado, truncado ou fora do ar,
+#  a execucao falha e o GitHub manda e-mail.
+#
+#  Ele confere o que esta REALMENTE NO AR, entao pega tambem o caso de o
+#  GitHub Pages ter falhado em publicar e o site estar servindo versao velha.
+#
+#  Onde fica: repositorio monte-castelo-ind.github.io (o hub),
+#             no caminho .github/workflows/vigia-apps.yml
+#
+#  Para incluir um app novo: acrescente uma linha na lista APPS abaixo, no
+#  formato  repositorio|pedaco do titulo|palavra caracteristica|tamanho minimo
+#  Para tirar um app de circulacao: apague a linha dele.
+#  Se o titulo de um app mudar de proposito, atualize a linha dele aqui junto.
+
+name: Vigia dos apps
+
+on:
+  schedule:
+    # de 15 em 15 minutos, fora dos minutos cheios (que sao os mais disputados)
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:        # permite rodar na hora, pelo botao da aba Actions
+
+jobs:
+  vigia:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confere os apps no ar
+        env:
+          BASE: 'https://monte-castelo-ind.github.io'
+          APPS: |
+            comercial|Comercial|prospect|770000
+            manutencao|Manutenção Comodato|patrimonio|330000
+            logistica|Logística|veiculo|660000
+            produlog|ProduLog|producao|2310000
+            gestao|Gestão|faturamento|320000
+            predial|Manutenção Predial|chamado|30000
+            autorizacao|Autorizações|assinatura|370000
+            custos|Custos|receita|270000
+            planner|Planner|tarefa|290000
+            dp|DP|ferias|170000
+            compras|Compras|compra|160000
+            campo|Manutenção em Campo|tecnico|130000
+        run: |
+          set -u
+          PROBLEMAS=0
+          TMP=$(mktemp -d)
+
+          printf '%-13s %-9s %-28s %s\n' "APP" "SITUACAO" "TITULO NO AR" "TAMANHO"
+          printf -- '-%.0s' $(seq 1 72); echo
+
+          while IFS='|' read -r REPO TITULO PALAVRA MINIMO; do
+            [ -z "${REPO// }" ] && continue
+            REPO=$(echo "$REPO" | xargs)
+
+            ARQ="$TMP/$REPO.html"
+            # o ?v= evita que um cache sirva versao velha e mascare o problema
+            COD=$(curl -sS -L --max-time 90 -o "$ARQ" -w '%{http_code}' \
+                  -H 'Cache-Control: no-cache' "$BASE/$REPO/?v=$(date +%s)" || echo "000")
+
+            if [ "$COD" != "200" ]; then
+              printf '%-13s %-9s %s\n' "$REPO" "FORA" "nao respondeu (HTTP $COD)"
+              echo "::error title=$REPO fora do ar::O endereco $BASE/$REPO/ respondeu HTTP $COD."
+              PROBLEMAS=$((PROBLEMAS+1)); continue
+            fi
+
+            TAM=$(wc -c < "$ARQ")
+            TIT=$(tr -d '\r' < "$ARQ" | tr '\n' ' ' \
+                  | grep -o '<title>[^<]*</title>' | head -1 \
+                  | sed -e 's/<title>//' -e 's|</title>||' -e 's/^ *//' -e 's/ *$//')
+
+            if [ "$TAM" -lt "$MINIMO" ]; then
+              printf '%-13s %-9s %-28s %s\n' "$REPO" "CURTO" "$TIT" "$TAM bytes"
+              echo "::error title=$REPO truncado::Tem $TAM bytes, abaixo do minimo de $MINIMO. Pode ser arquivo cortado ou pagina de erro."
+              PROBLEMAS=$((PROBLEMAS+1)); continue
+            fi
+
+            case "$TIT" in
+              *"$TITULO"*) ;;
+              *)
+                printf '%-13s %-9s %-28s %s\n' "$REPO" "TROCADO" "$TIT" "$TAM bytes"
+                echo "::error title=$REPO com o app errado::Esperava um titulo com '$TITULO' e o endereco esta servindo '$TIT'. Provavelmente o arquivo de outro app foi publicado neste repositorio. Veja o historico do index.html e restaure a versao anterior."
+                PROBLEMAS=$((PROBLEMAS+1)); continue ;;
+            esac
+
+            if [ -n "${PALAVRA// }" ]; then
+              N=$(grep -o -i "$PALAVRA" "$ARQ" | wc -l)
+              if [ "$N" -eq 0 ]; then
+                printf '%-13s %-9s %-28s %s\n' "$REPO" "INCOMPL" "$TIT" "$TAM bytes"
+                echo "::error title=$REPO incompleto::O titulo confere, mas a palavra '$PALAVRA' nao aparece nenhuma vez. Confira se nao subiu uma versao incompleta."
+                PROBLEMAS=$((PROBLEMAS+1)); continue
+              fi
+            fi
+
+            printf '%-13s %-9s %-28s %s\n' "$REPO" "ok" "$TIT" "$TAM bytes"
+          done <<< "$APPS"
+
+          echo
+          if [ "$PROBLEMAS" -gt 0 ]; then
+            echo "::error::$PROBLEMAS app(s) com problema. Veja as mensagens acima."
+            exit 1
+          fi
+          echo "Todos os apps estao no ar e corretos."
