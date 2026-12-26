@@ -44,8 +44,11 @@ jobs:
             custos|Custos|receita|270000
             planner|Planner|tarefa|290000
             dp|DP|ferias|170000
-            compras|Compras|compra|160000
             campo|Manutenção em Campo|tecnico|130000
+            # Ainda nao publicados. Tire o # da frente quando o app entrar no ar:
+            # compras|Compras|compra|160000      (o arquivo existe no repo, mas o
+            #   GitHub Pages do repositorio compras nunca foi ativado, entao o
+            #   endereco responde 404. Ative em Settings > Pages, branch main.)
         run: |
           set -u
           PROBLEMAS=0
@@ -55,8 +58,9 @@ jobs:
           printf -- '-%.0s' $(seq 1 72); echo
 
           while IFS='|' read -r REPO TITULO PALAVRA MINIMO; do
-            [ -z "${REPO// }" ] && continue
-            REPO=$(echo "$REPO" | xargs)
+            REPO=$(echo "${REPO:-}" | xargs)
+            [ -z "$REPO" ] && continue
+            case "$REPO" in '#'*) continue ;; esac   # linha comentada: app fora de circulacao
 
             ARQ="$TMP/$REPO.html"
             # o ?v= evita que um cache sirva versao velha e mascare o problema
