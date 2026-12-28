@@ -55,14 +55,15 @@
    Antes cada app trazia os quatro logos embutidos em base64: ~207 KB por app,
    1,7 MB somados na suite. Agora sao arquivos na raiz do hub, do lado deste
    CSS: o navegador baixa uma vez e reaproveita em todos os apps.
-   Os caminhos sao relativos a ESTE arquivo, entao valem de qualquer app.
+   Caminho COMPLETO (https://...): url() dentro de variavel e resolvido a partir
+   do app que usa a variavel, entao 'logo-gold.png' virava /logistica/logo-gold.png (404).
    Para trocar um logo: troque o .png aqui e suba o ?v= dos apps. */
 [data-mc]{
-  --logo:        url('logo-gold.png')    !important;  /* horizontal, fundo escuro */
-  --logo-gold:   url('logo-gold.png')    !important;
-  --logo-light:  url('logo-light.png')   !important;  /* horizontal, fundo claro  */
-  --logo-v-gold: url('logo-v-gold.png')  !important;  /* vertical, fundo escuro   */
-  --logo-v-light:url('logo-v-light.png') !important;  /* vertical, fundo claro    */
+  --logo:        url('https://monte-castelo-ind.github.io/logo-gold.png')    !important;  /* horizontal, fundo escuro */
+  --logo-gold:   url('https://monte-castelo-ind.github.io/logo-gold.png')    !important;
+  --logo-light:  url('https://monte-castelo-ind.github.io/logo-light.png')   !important;  /* horizontal, fundo claro  */
+  --logo-v-gold: url('https://monte-castelo-ind.github.io/logo-v-gold.png')  !important;  /* vertical, fundo escuro   */
+  --logo-v-light:url('https://monte-castelo-ind.github.io/logo-v-light.png') !important;  /* vertical, fundo claro    */
 }
 
 /* ---------- fonte: Archivo "mais encorpada" ----------
